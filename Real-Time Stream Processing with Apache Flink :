@@ -3,7 +3,7 @@
 #Real-Time Stream Processing with Apache Flink :
 #Install and configure Apache Flink for real-time stream processing.
 #Develop Flink applications to process and analyze streaming data in real-time.
-
+#0212:
 # Install Java 11 and PyFlink
 !apt-get install -y openjdk-11-jdk-headless -qq
 !pip install -q apache-flink
@@ -69,3 +69,107 @@ with alerts.execute_and_collect() as results:
         print(alert)
 
 print("\nFlink processing completed successfully!")
+
+
+#3837:
+import os
+import shutil
+import subprocess
+
+# STEP 1: Configure Java
+java_path = shutil.which("java")
+
+if java_path:
+    os.environ["JAVA_HOME"] = os.path.dirname(
+        os.path.dirname(os.path.realpath(java_path))
+    )
+
+print("Java configured successfully!")
+
+# STEP 2: Install Python 3.12
+subprocess.run(
+    "apt-get update -qq && apt-get install -y -qq python3.12 python3.12-venv",
+    shell=True,
+    check=True
+)
+
+# STEP 3: Create virtual environment
+venv_path = "/content/pyflink312"
+
+if not os.path.exists(venv_path):
+    subprocess.run(
+        ["python3.12", "-m", "venv", venv_path],
+        check=True
+    )
+
+python_path = f"{venv_path}/bin/python"
+
+# STEP 4: Install Apache Flink
+subprocess.run(
+    [python_path, "-m", "pip", "install", "-q", "apache-flink==2.3.0"],
+    check=True
+)
+
+# STEP 5: Create PyFlink program
+flink_code = r'''
+from pyflink.datastream import StreamExecutionEnvironment
+
+# Initialize Flink environment
+env = StreamExecutionEnvironment.get_execution_environment()
+print("Flink environment initialized successfully!")
+
+# Sensor dataset
+sensor_data = [
+    ("Sensor_A", 32.5, "10:00:01"),
+    ("Sensor_B", 35.2, "10:00:02"),
+    ("Sensor_C", 42.1, "10:00:04"),
+    ("Sensor_A", 45.0, "10:00:06"),
+    ("Sensor_B", 30.5, "10:00:08")
+]
+
+# Create DataStream
+stream = env.from_collection(sensor_data)
+print("DataStream created successfully!")
+
+# Detect temperature anomalies
+print("\nDetected Temperature Anomalies:\n")
+
+def detect_anomaly(sensor):
+    name, temperature, timestamp = sensor
+
+    if temperature > 40:
+        return f"CRITICAL ALERT: {name} hit {temperature}°C at {timestamp}"
+
+    return None
+
+# Process stream and display alerts
+alerts = stream.map(detect_anomaly).filter(lambda x: x is not None)
+
+for alert in alerts.execute_and_collect():
+    print(alert)
+
+print("\nFlink processing completed successfully!")
+'''
+
+# STEP 6: Save Python program
+file_path = "/content/flink_sensor.py"
+
+with open(file_path, "w") as file:
+    file.write(flink_code)
+
+# STEP 7: Execute PyFlink program
+result = subprocess.run(
+    [python_path, "-u", file_path],
+    capture_output=True,
+    text=True
+)
+
+# STEP 8: Display complete output
+print(result.stdout)
+
+if result.returncode != 0:
+    print(result.stderr)
+    raise RuntimeError("PyFlink execution failed!")
+
+# STEP 9: Final success message
+print("PRACTICAL COMPLETED SUCCESSFULLY!")
