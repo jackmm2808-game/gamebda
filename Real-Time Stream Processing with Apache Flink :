@@ -1,0 +1,71 @@
+!pip install apache-flink
+
+#Real-Time Stream Processing with Apache Flink :
+#Install and configure Apache Flink for real-time stream processing.
+#Develop Flink applications to process and analyze streaming data in real-time.
+
+# Install Java 11 and PyFlink
+!apt-get install -y openjdk-11-jdk-headless -qq
+!pip install -q apache-flink
+
+# Set Java environment
+import os
+
+os.environ["JAVA_HOME"] = "/usr/lib/jvm/java-11-openjdk-amd64"
+os.environ["PATH"] += ":" + os.environ["JAVA_HOME"] + "/bin"
+
+# Import libraries
+from pyflink.datastream import StreamExecutionEnvironment
+from pyflink.common.typeinfo import Types
+
+print("PyFlink initialized successfully!")
+
+# Create Flink environment
+env = StreamExecutionEnvironment.get_execution_environment()
+env.set_parallelism(1)
+
+# Sensor data
+sensor_data = [
+    ("Sensor_A", 22.5, "10:00:01"),
+    ("Sensor_B", 35.2, "10:00:02"),
+    ("Sensor_A", 23.0, "10:00:03"),
+    ("Sensor_C", 42.1, "10:00:04"),
+    ("Sensor_B", 34.8, "10:00:05"),
+    ("Sensor_A", 45.0, "10:00:06"),
+    ("Sensor_C", 21.0, "10:00:07")
+]
+
+# Create DataStream
+data_stream = env.from_collection(
+    sensor_data,
+    type_info=Types.TUPLE([
+        Types.STRING(),
+        Types.FLOAT(),
+        Types.STRING()
+    ])
+)
+
+print("DataStream created successfully!")
+
+# Filter temperatures above 40°C
+anomalies = data_stream.filter(
+    lambda record: record[1] > 40.0
+)
+
+# Generate alert messages
+alerts = anomalies.map(
+    lambda record: (
+        f"CRITICAL ALERT: {record[0]} hit "
+        f"{record[1]}°C at {record[2]}"
+    ),
+    output_type=Types.STRING()
+)
+
+# Execute and display results
+print("\nDetected Temperature Anomalies:")
+
+with alerts.execute_and_collect() as results:
+    for alert in results:
+        print(alert)
+
+print("\nFlink processing completed successfully!")
