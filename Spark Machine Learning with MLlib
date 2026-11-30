@@ -1,0 +1,79 @@
+#Spark Machine Learning with MLlib
+#Utilize Spark’s MLlib library for machine learning tasks.
+#Implement machine learning algorithms, such as regression,
+#classification, and clustering, using Spark MLlib.
+
+from pyspark.sql import SparkSession
+spark = SparkSession.builder \
+.appName("Spark_MLlib_Tasks") \
+.master("local[*]") \
+.getOrCreate()
+print("SparkSession successfully initialized for MLlib.")
+from pyspark.ml.feature import VectorAssembler
+sample_data = [(1, 22, 40000), (3, 25, 60000), (5, 28, 80000)]
+df_sample = spark.createDataFrame(sample_data, ["Experience", "Age", "Salary"])
+
+assembler = VectorAssembler(inputCols=["Experience", "Age"], outputCol="features")
+df_assembled = assembler.transform(df_sample)
+print("Notice the new 'features' column:")
+df_assembled.show(truncate=False)
+from pyspark.ml.regression import LinearRegression
+reg_data = [
+    (1.0, 60.0, 45000.0), (2.0, 70.0, 50000.0),
+    (3.0, 75.0, 60000.0), (5.0, 80.0, 80000.0),
+    (8.0, 90.0, 110000.0), (10.0, 95.0, 135000.0)
+]
+df_reg = spark.createDataFrame(reg_data, ["Experience_Yrs", "Performance_Score", "Salary"])
+
+reg_assembler = VectorAssembler(   inputCols=["Experience_Yrs", "Performance_Score"],  outputCol="features")
+df_reg_features = reg_assembler.transform(df_reg)
+
+lr = LinearRegression(featuresCol="features", labelCol="Salary")
+lr_model = lr.fit(df_reg_features)
+
+print(f"Model Coefficients (Weights): {lr_model.coefficients}")
+print(f"Model Intercept: {lr_model.intercept}")
+print(f"Model R-Squared (Accuracy): {lr_model.summary.r2}")
+predictions = lr_model.transform(df_reg_features)
+predictions.select("Experience_Yrs", "Salary", "prediction").show()
+from pyspark.ml.classification import LogisticRegression
+class_data = [
+    (22, 20.0, 1), (25, 25.0, 1), (45, 80.0, 0),
+    (50, 100.0, 0), (23, 15.0, 1), (40, 85.0, 0)
+]
+df_class = spark.createDataFrame(class_data, ["Age", "Monthly_Spend", "Churn"])
+
+class_assembler = VectorAssembler(inputCols=["Age", "Monthly_Spend"], outputCol="features")
+df_class_features = class_assembler.transform(df_class)
+
+train_data, test_data = df_class_features.randomSplit([0.8, 0.2], seed=42)
+
+log_reg = LogisticRegression(featuresCol="features", labelCol="Churn")
+log_reg_model = log_reg.fit(train_data)
+
+test_predictions = log_reg_model.transform(test_data)
+print("Classification Predictions:")
+test_predictions.select("Age", "Monthly_Spend", "Churn", "prediction", "probability").show()
+from pyspark.ml.clustering import KMeans
+cluster_data = [
+    (15.0, 39.0), (15.0, 81.0), (16.0, 6.0), (16.0, 77.0),
+    (80.0, 85.0), (85.0, 90.0), (90.0, 80.0), (88.0, 88.0),
+    (85.0, 10.0), (90.0, 15.0), (88.0, 12.0), (95.0, 10.0)  ]
+df_cluster = spark.createDataFrame(cluster_data, ["Annual_Income", "Spending_Score"])
+cluster_assembler = VectorAssembler(inputCols=["Annual_Income", "Spending_Score"], outputCol="features")
+df_cluster_features = cluster_assembler.transform(df_cluster)
+
+kmeans = KMeans(featuresCol="features", k=3, seed=1)
+kmeans_model = kmeans.fit(df_cluster_features)
+
+centers = kmeans_model.clusterCenters()
+print("Cluster Centers (Income, Spending Score):")
+for center in centers:
+    print(center)
+segmented_customers = kmeans_model.transform(df_cluster_features)
+print("\nCustomer Segmentation Results:")
+segmented_customers.select("Annual_Income", "Spending_Score", "prediction").show()
+
+#Stop Spark session
+spark.stop()
+print("Session Stop")
