@@ -1,0 +1,104 @@
+#Work with Spark DataFrames to perform Extract, Transform, Load (ETL) operations on structured data.
+#Perform data cleaning, transformation, and aggregation using Spark DataFrames.
+!pip install pyspark
+from pyspark.sql import SparkSession
+from pyspark.sql. types import DoubleType, IntegerType
+from pyspark.sql.functions import (col, when, lit, round, avg, sum, count, to_date, upper, trim
+)
+spark = SparkSession.builder \
+.appName("Spark_DataFrame_ETL") \
+.master("local[*]") \
+.getOrCreate()
+print("SparkSession successfully initialized.")
+
+raw_data ="""txn_id,customer_name,category,unit_price,quantity,order_date
+TXN1001, alice smith ,Electronics,250.50,2,2026-01-10
+TXN1002,Bob Jones,Home,45.00,1,2026-01-11
+TXN1003,Charlie Brown,ELECTRONICS,,3,2026-01-12
+TXN1004,David Clark,Books,15.20,5,2026-01-12
+TXN1005, alice smith ,Electronics,250.50,2,2026-01-10
+TXN1006,Eve Adams,home,120.00,,2026-01-13
+TXN1007,Frank White,Toys,-10.00,1,2026-01-14
+TXN1008,,Books,12.50,2,2026-01-15
+"""
+with open("raw_sales.csv", "w") as f:
+ f.write(raw_data)
+df_raw=spark.read.csv("raw_sales.csv",header=True,inferSchema=True)
+print("Extracted Raw Schema:")
+df_raw.printSchema()
+
+print("Raw Data Preview:")
+df_raw.show(truncate=False)
+# 1. Deduplicate identical rows
+df_dedup = df_raw.dropDuplicates(["txn_id"])
+
+# 2. Drop records missing mandatory identifiers (e.g., customer_name)
+df_cleaned_id = df_dedup.dropna(subset=["customer_name"])
+
+# 3. Standardize text columns: trim spaces and uppercase categories
+df_standardized = df_cleaned_id \
+ .withColumn("customer_name", trim(col("customer_name"))) \
+    .withColumn("category", upper(trim(col("category"))))
+
+# 4. Filter out erroneous data (e.g., negative prices)
+df_valid_price = df_standardized.filter(col("unit_price") > 0)
+
+# 5. Impute missing numerical fields: default missing quantity to 1
+df_imputed = df_valid_price.fillna({"quantity": 1})
+
+# 6. Parse and cast order_date explicitly to DateType
+df_cleaned = df_imputed.withColumn("order_date", to_date(col("order_date"), "yyyy-MM-dd"))
+
+print(f"Record count after cleaning: {df_cleaned.count()}")
+df_cleaned.show(truncate=False)
+# 1. Calculate Gross Total: unit_price * quantity
+df_enriched = df_cleaned.withColumn( "gross_amount", round(col("unit_price") * col("quantity"), 2))
+df_enriched = df_enriched.withColumn(  "discount_applied",   when(col("gross_amount") >= 100.0, round(col("gross_amount") * 0.10, 2))  .otherwise(lit(0.0)))
+
+# 3. Calculate Net Revenue
+
+df_enriched = df_enriched.withColumn(  "net_amount", round(col("gross_amount") - col("discount_applied"), 2))
+
+# 4. Categorize order priority based on basket value
+df_final_transformed = df_enriched.withColumn(  "order_tier",
+     when(col("net_amount") >= 300.0, "High Value")
+    .when(col("net_amount") >= 50.0, "Medium Value")
+    .otherwise("Low Value")
+)
+print("Transformed & Enriched Orders:")
+df_final_transformed.select(  "txn_id", "customer_name", "category", "gross_amount", "net_amount", "order_tier").show()
+category_summary = df_final_transformed.groupBy("category").agg(
+    count("txn_id").alias("total_transactions"),
+    sum("quantity").alias("units_sold"),
+    round(sum("net_amount"), 2).alias("total_net_revenue"),
+    round(avg("net_amount"), 2).alias("avg_order_value")
+).orderBy(col("total_net_revenue").desc())
+
+print("Category Aggregation Summary:")
+category_summary.show()
+# 1. Save detailed enriched data in Parquet format (partitioned by category)
+
+df_final_transformed.write \
+    .mode("overwrite") \
+    .partitionBy("category") \
+    .parquet("output/enriched_sales_parquet")
+
+# 2. Save aggregate results as a single coalesced CSV file
+
+category_summary.coalesce(1).write \
+    .mode("overwrite") \
+    .option("header", "true") \
+    .csv("output/category_summary_csv")
+
+print("ETL Load phase complete. Output written to 'output/' directory.")
+# Load back the partitioned Parquet files directly
+
+df_persisted = spark.read.parquet("output/enriched_sales_parquet")
+print("Persisted Data Verification Schema:")
+df_persisted.printSchema()
+print("Persisted Records:")
+df_persisted.select("txn_id", "category", "net_amount", "order_tier").show()
+
+# Free resources
+spark.stop()
+print("SparkSession stopped.")
