@@ -1,0 +1,65 @@
+#Install and configure HBase for storing and retrieving data in a NoSQL database format.
+#Perform CRUD (Create, Read, Update, Delete) operations on HBase tables
+
+
+
+#Create a file named HBaseOperations.java and use the following code. 
+
+import java.io.IOException;
+import org.apache.hadoop.conf.Configuration;
+import org.apache.hadoop.hbase.HBaseConfiguration;
+import org.apache.hadoop.hbase.TableName;
+import org.apache.hadoop.hbase.client.*; 
+//Covers Connection, Table, Put, Delete
+import org.apache.hadoop.hbase.util.Bytes; // Covers byte conversions
+
+public class HBaseOperations {
+
+    public static void main(String[] args) throws IOException {
+        
+        // 1. Establish the Configuration and Connection
+        Configuration config = HBaseConfiguration.create();
+        
+        try (Connection connection = ConnectionFactory.createConnection(config);
+             Table table = connection.getTable(TableName.valueOf("students"))) {
+             
+            System.out.println("Successfully connected to HBase 'students' table.");
+
+            // Define our target Row Key and Column Family
+            byte[] rowKey = Bytes.toBytes("student101");
+            byte[] columnFamily = Bytes.toBytes("info");
+
+            
+            // 2. INSERT RECORD
+            Put insertRecord = new Put(rowKey);
+            // Syntax: addColumn(ColumnFamily, Qualifier, Value)
+            insertRecord.addColumn(columnFamily, Bytes.toBytes("name"), Bytes.toBytes("Ramesh"));
+            insertRecord.addColumn(columnFamily, Bytes.toBytes("grade"), Bytes.toBytes("B"));
+            
+            table.put(insertRecord);
+            System.out.println("Record Inserted successfully.");
+
+            
+            // 3. UPDATE RECORD
+           
+            // We use Put again. Writing to the same Row Key and Qualifier updates the value.
+            Put updateRecord = new Put(rowKey);
+            updateRecord.addColumn(columnFamily, Bytes.toBytes("grade"), Bytes.toBytes("A+"));
+            
+            table.put(updateRecord);
+            System.out.println("Record Updated successfully (Grade changed to A+).");
+
+            // 4. DELETE RECORD
+
+            Delete deleteRecord = new Delete(rowKey);
+            // This deletes the entire row. 
+            // (You could also use deleteRecord.addColumn(...) to delete a specific cell)
+            table.delete(deleteRecord);
+            System.out.println("Record Deleted successfully.");
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+}
+
