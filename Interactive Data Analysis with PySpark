@@ -1,0 +1,42 @@
+#Interactive Data Analysis with PySpark
+#Set up PySpark environment and connect to a Spark cluster.
+#Perform interactive data analysis using PySpark and Spark SQL.
+
+!pip install pyspark
+from pyspark.sql import SparkSession
+spark = SparkSession.builder \
+    .appName("Colab_Interactive_Analysis") \
+    .master("local[*]") \
+    .getOrCreate()
+sc = spark.sparkContext
+print(f"Spark version: {spark.version}")
+# 1. Create a list of numbers 
+data = [15, 30, 45, 60, 75]
+# 2. Distribute the data across the Spark cluster (create RDD) 
+rdd = sc.parallelize(data)
+# 3. Transformation: Subtract 5 from each number 
+transformed_rdd = rdd.map(lambda x: x - 5)
+# 4. Action: Bring the data back to the driver and print 
+print("Transformed Data:", transformed_rdd.collect())
+# 5. Action: Aggregate the data to find the maximum value 
+max_val = rdd.reduce(lambda a, b: a if a > b else b) 
+print("Maximum Value:", max_val)
+# 1. Create structured data (Rows of Student Name, Subject, and Score)
+students =[("Pranav","Math","85"),
+          ("Prince","Science","92"),
+          ("srushti","Math","78"),
+          ("Monali","Science","95")]
+# 2. Convert to a DataFrame
+df = spark.createDataFrame(students, ["Student_Name", "Subject", "Score"])
+# 3. Show the schema and initial data print("Dataset Schema:") df.printSchema() 
+df.show()
+# 4. Register the DataFrame as a temporary SQL table 
+df.createOrReplaceTempView("student_scores")
+# 5. Execute an SQL query to find Science students scoring above 90 print("Top Science Students:")
+sql_results = spark.sql("""SELECT Student_Name, Score FROM student_scores  WHERE Subject = 'Science' AND Score > 90         
+ORDER BY Score DESC""")
+# 6. Display the SQL results 
+
+sql_results.show()
+spark.stop()
+print("Spark session successfully closed.") 
